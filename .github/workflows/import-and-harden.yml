@@ -1,0 +1,100 @@
+name: Import and harden Zynqart
+
+on:
+  push:
+    branches: [security/hardening-zynqart]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zynqart-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: security/hardening-zynqart
+          fetch-depth: 1
+      - name: Copy source application without secrets or build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/justuche224/zynkart.git /tmp/source
+          git rm -r --cached -q . || true
+          rsync -a --delete --exclude='.git' --exclude='.github' --exclude='.env' --exclude='.env.*' --exclude='node_modules' --exclude='.next' --exclude='.vercel' --exclude='coverage' /tmp/source/ ./
+          mkdir -p .github/scripts .github/workflows
+          cp /tmp/source/.gitignore .gitignore
+          git add -A
+      - name: Apply Zynqart security hardening
+        run: python3 .github/scripts/harden.py
+      - name: Add build and audit workflow
+        shell: bash
+        run: |
+          cat > .github/workflows/ci.yml <<'YAML'
+          name: Build and security checks
+          on:
+            pull_request:
+            push:
+              branches: [main, security/hardening-zynqart]
+          permissions:
+            contents: read
+          jobs:
+            build:
+              runs-on: ubuntu-latest
+              steps:
+                - uses: actions/checkout@v4
+                - uses: actions/setup-node@v4
+                  with:
+                    node-version: 22
+                - name: Install dependencies
+                  run: npm install --ignore-scripts
+                - name: Type check
+                  run: npx tsc --noEmit
+                - name: Production build
+                  run: npm run build
+                - name: Dependency audit
+                  run: npm audit --omit=dev --audit-level=high
+                  continue-on-error: true
+          YAML
+          cat > SECURITY_AUDIT.md <<'MD'
+          # Zynqart security hardening report
+
+          **Assessment: NEEDS ATTENTION. Not a penetration-test certificate or production-readiness approval.**
+
+          ## Changes applied
+          - Rebranded textual source identity to Zynqart and replaced the root app icon with a ZQ monogram.
+          - Removed password-reset and verification token/request logging and debug logger argument passthrough.
+          - Limited customer serialization to safe fields and restricted session revocation to the signed-in customer's own sessions.
+          - Restricted feature-usage queries to the authenticated account.
+          - Added strict bank verification input validation and safe URL parameter handling.
+          - Changed Paystack webhook verification to exact raw-body HMAC-SHA512, timing-safe comparison, amount validation, and idempotent pending-state transitions.
+          - Hardened payment confirmation against reference substitution and arbitrary redirect destinations.
+          - Added baseline browser security headers; CSP remains deferred until third-party scripts are reviewed.
+          - Added CI for type-checking, production build, and dependency audit.
+
+          ## Outstanding before production
+          - Complete server-side recalculation of product/variant/shipping totals and stock reservation.
+          - Add persistent rate limiting to authentication, checkout, and bank verification.
+          - Verify Paystack currency, subaccount, webhook replay/idempotency, and settlement behavior in provider test mode.
+          - Verify database migrations, backups, tenant isolation, and database access policies using a non-production database.
+          - Configure unique production secrets and provider credentials in the hosting platform; never commit .env files.
+          - Set NEXT_PUBLIC_APP_URL to the final HTTPS origin.
+          - Review every server action/API route for authorization, tenant isolation, validation, and data minimization.
+          - Complete secret/history scan, dependency review, CSP testing, and dynamic security tests.
+          - Replace placeholder company contact and social links with owner-controlled details.
+
+          ## Verification
+          - Import/hardening workflow: pending execution.
+          - Type-check/build/dependency audit: pending CI.
+          - Live deployment: not performed.
+          - Production readiness: NOT READY until outstanding checks pass.
+          MD
+          git add -A
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Import and harden Zynqart application'
+          git push origin HEAD:security/hardening-zynqart
