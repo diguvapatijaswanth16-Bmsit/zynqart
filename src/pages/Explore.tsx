@@ -100,6 +100,10 @@ export default function ExplorePage() {
         }
       />
 
+      <div role="note" className="rounded-2xl border border-amber-400/30 bg-amber-400/5 px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+        <strong className="text-amber-300">Temporary catalogue estimates:</strong> Prices are sample reference estimates, not live retailer quotes. Product artwork is illustrative, not an authenticated retailer photo. Actual prices, discounts, delivery charges and availability may differ; verify them on the retailer\u2019s website before buying.
+      </div>
+
       {needs ? (
         <div className="glass flex flex-wrap items-center gap-2 rounded-2xl px-3.5 py-2.5 text-xs">
           <Sparkles className="h-3.5 w-3.5 text-secondary" aria-hidden />
