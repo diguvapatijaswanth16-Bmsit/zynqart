@@ -72,7 +72,6 @@ const Merchant = ({
   const {
     allowed: canCreateStore,
     limit: storeLimit,
-    current: currentStores,
     upgradeRequired,
   } = useFeatureLimit({
     userId: merchant.id,
