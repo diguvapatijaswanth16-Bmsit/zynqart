@@ -12,6 +12,7 @@ import {
   Sun,
   User,
   Wallet,
+  ShoppingBag,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -24,6 +25,7 @@ import { Button } from "./ui/button";
 const LINKS = [
   { to: "/assistant", label: "Assistant", icon: Sparkles },
   { to: "/explore", label: "Explore", icon: Compass },
+  { to: "/live-prices", label: "Live prices", icon: ShoppingBag },
   { to: "/compare", label: "Compare", icon: GitCompareArrows },
   { to: "/budget", label: "Budget", icon: Wallet },
   { to: "/wishlist", label: "Wishlist", icon: Heart },
