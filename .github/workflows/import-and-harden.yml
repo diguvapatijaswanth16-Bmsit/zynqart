@@ -38,5 +38,9 @@ jobs:
           git add -A
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then
+            echo 'No source changes to import; branch is already up to date.'
+            exit 0
+          fi
           git commit -m 'Import and harden Zynqart application'
           git push origin HEAD:security/hardening-zynqart
