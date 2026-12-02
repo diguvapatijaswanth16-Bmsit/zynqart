@@ -2,8 +2,7 @@ name: Import and harden Zynqart
 # Permission check refresh
 
 on:
-  push:
-    branches: [security/hardening-zynqart]
+  workflow_dispatch:
 
 permissions:
   contents: write
