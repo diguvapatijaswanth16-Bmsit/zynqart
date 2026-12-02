@@ -1,0 +1,45 @@
+name: Import and harden Zynqart
+# Permission check refresh
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zynqart-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: security/hardening-zynqart
+          fetch-depth: 1
+      - name: Copy source application without secrets or build artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/justuche224/zynkart.git /tmp/source
+          git rm -r --cached -q --ignore-unmatch . ':!.github' || true
+          rsync -a --delete --exclude='.git' --exclude='.github' --exclude='.env' --exclude='.env.*' --exclude='node_modules' --exclude='.next' --exclude='.vercel' --exclude='coverage' /tmp/source/ ./
+          mkdir -p .github/scripts .github/workflows
+          cp /tmp/source/.gitignore .gitignore
+          git add -A
+      - name: Apply Zynqart security hardening
+        run: python3 .github/scripts/harden.py
+      - name: Commit imported application
+        shell: bash
+        run: |
+          git add -A
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then
+            echo 'No source changes to import; branch is already up to date.'
+            exit 0
+          fi
+          git commit -m 'Import and harden Zynqart application'
+          git push origin HEAD:security/hardening-zynqart
