@@ -6,6 +6,9 @@ export interface Env {
   OPENAI_BASE_URL?: string;
   OPENAI_MODEL?: string;
   OPENAI_VISION_MODEL?: string;
+  /** Google AI Studio Gemini key. Worker secret only. */
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APP_ORIGIN?: string;
