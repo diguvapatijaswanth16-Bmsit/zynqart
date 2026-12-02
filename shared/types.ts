@@ -45,6 +45,21 @@ export interface Product {
   sizes?: string[];
 }
 
+export interface MarketplaceOffer {
+  id: string;
+  retailer: "Flipkart";
+  title: string;
+  brand: string;
+  price: number;
+  mrp: number | null;
+  currency: "INR";
+  imageUrl: string | null;
+  productUrl: string;
+  inStock: boolean;
+  fetchedAt: string;
+  source: "flipkart-affiliate";
+}
+
 export interface Needs {
   query: string;
   category: Category | null;
