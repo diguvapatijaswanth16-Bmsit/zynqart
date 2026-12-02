@@ -7,9 +7,10 @@ function record(value: unknown): UnknownRecord {
   return value && typeof value === "object" && !Array.isArray(value) ? value as UnknownRecord : {};
 }
 
-function positiveAmount(value: unknown): number | null {
-  const amount = Number(record(value).amount);
-  return Number.isFinite(amount) && amount > 0 ? amount : null;
+function amount(value: unknown): number | null {
+  const raw = record(value).amount ?? value;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
 
 function trustedUrl(value: unknown, allowedSuffixes: string[]): string | null {
@@ -30,9 +31,11 @@ export function flipkartConfigured(env: Env): boolean {
   return Boolean(env.FLIPKART_AFFILIATE_ID?.trim() && env.FLIPKART_AFFILIATE_TOKEN?.trim());
 }
 
+/** Searches the documented Flipkart Affiliate keyword endpoint. Credentials stay on the Worker. */
 export async function searchFlipkart(env: Env, query: string, resultCount = 10): Promise<MarketplaceOffer[]> {
   if (!flipkartConfigured(env)) throw new Error("Flipkart Affiliate API is not configured");
-  const url = new URL("https://affiliate-api.flipkart.net/affiliate/1.0/search.json");
+
+  const url = new URL("https://affiliate-api.flipkart.net/affiliate/search/json");
   url.searchParams.set("query", query);
   url.searchParams.set("resultCount", String(Math.max(1, Math.min(10, resultCount))));
 
@@ -52,24 +55,22 @@ export async function searchFlipkart(env: Env, query: string, resultCount = 10):
 
   return rows.flatMap((row): MarketplaceOffer[] => {
     const item = record(row);
-    const v1 = record(item.productBaseInfoV1);
-    const base = Object.keys(v1).length ? v1 : record(item.productBaseInfo);
+    const base = record(item.productBaseInfo);
     const attrs = record(base.productAttributes);
     const identifier = record(base.productIdentifier);
-    const title = typeof attrs.title === "string" ? attrs.title.trim() : typeof base.title === "string" ? base.title.trim() : "";
-    const productId = typeof base.productId === "string" ? base.productId : typeof identifier.productId === "string" ? identifier.productId : "";
-    const sellingPrice =
-      positiveAmount(base.flipkartSpecialPrice) ??
-      positiveAmount(base.flipkartSellingPrice) ??
-      positiveAmount(attrs.sellingPrice) ??
-      positiveAmount(base.sellingPrice);
-    const mrp = positiveAmount(base.maximumRetailPrice) ?? positiveAmount(attrs.maximumRetailPrice);
-    const productUrl = trustedUrl(attrs.productUrl ?? base.productUrl, ["flipkart.com"]);
-    const imageUrls = record(attrs.imageUrls ?? base.imageUrls);
-    const imageUrl = trustedUrl(imageUrls["400x400"] ?? imageUrls["200x200"] ?? imageUrls.unknown, ["flixcart.com", "fkcdn.com"]);
-    const brand = typeof attrs.productBrand === "string"
-      ? attrs.productBrand
-      : typeof base.productBrand === "string" ? base.productBrand : "Unknown brand";
+    const title = typeof attrs.title === "string" ? attrs.title.trim() : "";
+    const productId = typeof identifier.productId === "string" ? identifier.productId : "";
+    const sellingPrice = amount(attrs.sellingPrice);
+    const mrp = amount(attrs.maximumRetailPrice);
+    const productUrl = trustedUrl(attrs.productUrl, ["flipkart.com"]);
+    const imageUrls = record(attrs.imageUrls);
+    const imageUrl = trustedUrl(
+      imageUrls["400x400"] ?? imageUrls["200x200"] ?? imageUrls.unknown,
+      ["flixcart.com", "fkcdn.com"],
+    );
+    const brand = typeof attrs.productBrand === "string" && attrs.productBrand.trim()
+      ? attrs.productBrand.trim()
+      : "Unknown brand";
 
     if (!title || !productId || !sellingPrice || !productUrl) return [];
     return [{
@@ -82,7 +83,7 @@ export async function searchFlipkart(env: Env, query: string, resultCount = 10):
       currency: "INR",
       imageUrl,
       productUrl,
-      inStock: attrs.inStock !== false && base.inStock !== false,
+      inStock: attrs.inStock === true,
       fetchedAt,
       source: "flipkart-affiliate",
     }];
