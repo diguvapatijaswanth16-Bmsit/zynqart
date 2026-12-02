@@ -10,9 +10,7 @@ Built for **ETC project: AI in E-Commerce**.
 
 **https://zynqart-46o3xf-preview.freebuff.page**
 
-Deployed on Freebuff Sites (Cloudflare Workers + D1). The site is fully usable without an AI key:
-the rule-based matcher answers every request, and the assistant/verdict/vision endpoints upgrade to the
-LLM automatically once `OPENAI_API_KEY` is set on the deployment.
+Deployed on Freebuff Sites (Cloudflare Workers + D1). The site is fully usable without an AI key using its rule-based matcher. Configure `GEMINI_API_KEY` on the Worker to enable Gemini-powered shopping chat, comparison verdicts and image understanding. An existing OpenAI-compatible provider remains supported as a fallback.
 
 ## Stack
 
@@ -22,10 +20,10 @@ LLM automatically once `OPENAI_API_KEY` is set on the deployment.
 | Routing | React Router |
 | API | Hono running on a Cloudflare Worker (`worker/index.ts`) |
 | Database | Cloudflare D1 (SQLite) — `products`, `users`, `profiles`, `sessions`, `wishlist_items`, `price_alerts`, `chat_sessions` |
-| AI | OpenAI-compatible chat completions called **only** from the Worker (`worker/ai.ts`), streamed to the browser as SSE |
+| AI | Google Gemini API (Google AI Studio) or an OpenAI-compatible provider, called **only** from the Worker (`worker/ai.ts`) |
 | Auth | Email + password (PBKDF2-SHA256, 100k iterations) with HttpOnly session cookies, plus optional Google OAuth |
 
-There is no API key in the frontend bundle. The browser talks to `/api/*`; the Worker holds `OPENAI_API_KEY` as a secret.
+There is no AI API key in the frontend bundle. The browser talks to `/api/*`; the Worker holds `GEMINI_API_KEY` (or the optional OpenAI-compatible key) as a secret.
 
 ## Run it
 
@@ -50,15 +48,18 @@ Set these as Worker secrets/vars (never in the frontend):
 
 | Name | Purpose |
 | --- | --- |
-| `OPENAI_API_KEY` | Enables the LLM assistant, AI verdicts and image search. Without it the app stays fully usable on the rule-based matcher. |
+| `GEMINI_API_KEY` | Google AI Studio key. Enables Gemini-powered shopping chat, AI comparison verdicts and image understanding. Configure as a Worker secret. |\n| `GEMINI_MODEL` | Optional Gemini model ID; defaults to `gemini-3.8-flash`. |\n| `OPENAI_API_KEY` | Optional fallback for an OpenAI-compatible provider when Gemini is not configured. |
 | `OPENAI_BASE_URL` | Defaults to the Freebuff OpenAI-compatible endpoint; set it for any OpenAI-compatible provider. |
 | `OPENAI_MODEL` / `OPENAI_VISION_MODEL` | Default `gpt-4o-mini`. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Enables “Continue with Google”. Redirect URI: `<origin>/api/auth/google/callback`. |
 | `APP_ORIGIN` | Public origin used to build OAuth redirects (e.g. `https://zynqart.example.com`). |
 
 ```bash
-npx wrangler secret put OPENAI_API_KEY
+npx wrangler secret put GEMINI_API_KEY
+# Optional: choose a model with a Worker variable, e.g. GEMINI_MODEL=gemini-3.8-flash
 ```
+
+Paste the key into the Wrangler prompt in your own terminal or your Cloudflare Worker secret settings. Do not commit it, add it to `.env` files tracked by Git, or put it in `VITE_*` frontend variables. The API key is not included in the repository and must be configured on the deployed Worker.
 
 ### Deploy
 
@@ -105,7 +106,7 @@ needs/budget/rating fit bars.
 
 Failure handling is layered:
 
-* No key, network error, non-200, malformed JSON → the **rule-based matcher** answers instead
+* No AI key, network error, non-200, malformed JSON → the **rule-based matcher** answers instead
   (`extractNeeds` → `rankProducts`), still localized and still explained.
 * Vague requests (no category, no use case) produce one clarifying question instead of guesses.
 * Follow-ups like “something cheaper” reuse the stored needs and shave 20% off the budget.
