@@ -36,6 +36,7 @@ export function ProductCard({
     >
       <div className="relative h-32 overflow-hidden sm:h-36">
         <ProductImage product={product} className="absolute inset-0" />
+        <span className="absolute bottom-2 right-2 rounded-full bg-black/55 px-2 py-1 text-[9px] font-medium text-white backdrop-blur">Illustrative image</span>
         <div className="absolute left-3 top-3 rounded-full bg-black/35 p-1 backdrop-blur-md">
           <MatchRing score={score} size={46} />
         </div>
@@ -86,7 +87,7 @@ export function ProductCard({
               {product.name}
             </button>
           </h3>
-          <p className="shrink-0 font-display text-sm font-semibold text-primary">{inr(product.price)}</p>
+          <div className="shrink-0 text-right"><p className="font-display text-sm font-semibold text-primary">{inr(product.price)}</p><p className="text-[9px] font-medium uppercase tracking-wide text-amber-300">Estimated price</p></div>
         </div>
 
         <div className="flex flex-wrap gap-1">
