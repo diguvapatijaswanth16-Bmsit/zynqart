@@ -24,6 +24,8 @@ async function jsonFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   products: () => jsonFetch<{ products: Product[] }>("/api/products"),
+  marketplaceStatus: () => jsonFetch<{ providers: { flipkart: boolean; amazon: boolean }; catalogueIsDemo: boolean }>("/api/marketplace/status"),
+  marketplaceSearch: (query: string) => jsonFetch<{ offers: import("@shared/types").MarketplaceOffer[]; source: "flipkart-affiliate"; fetchedAt: string }>("/api/marketplace/search?q=" + encodeURIComponent(query)),
   me: () => jsonFetch<{ user: SessionUser | null }>("/api/auth/me"),
   providers: () => jsonFetch<{ google: boolean; password: boolean; ai: boolean }>("/api/auth/providers"),
   login: (email: string, password: string) =>
