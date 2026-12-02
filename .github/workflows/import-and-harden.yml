@@ -36,6 +36,8 @@ jobs:
         shell: bash
         run: |
           git add -A
+          # Preserve the existing workflow unchanged so the Actions token does not need workflow-write permission.
+          git reset HEAD -- .github/workflows/import-and-harden.yml
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Import and harden Zynqart application'
