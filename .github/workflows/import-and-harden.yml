@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           git clone --depth 1 https://github.com/justuche224/zynkart.git /tmp/source
-          git rm -r --cached -q . || true
+          git rm -r --cached -q --ignore-unmatch . ':!.github' || true
           rsync -a --delete --exclude='.git' --exclude='.github' --exclude='.env' --exclude='.env.*' --exclude='node_modules' --exclude='.next' --exclude='.vercel' --exclude='coverage' /tmp/source/ ./
           mkdir -p .github/scripts .github/workflows
           cp /tmp/source/.gitignore .gitignore
@@ -36,8 +36,6 @@ jobs:
         shell: bash
         run: |
           git add -A
-          # Preserve the existing workflow unchanged so the Actions token does not need workflow-write permission.
-          git reset HEAD -- .github/workflows/import-and-harden.yml
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Import and harden Zynqart application'
