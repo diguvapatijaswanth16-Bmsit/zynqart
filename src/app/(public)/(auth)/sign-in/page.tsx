@@ -5,7 +5,6 @@ import { redirect } from "next/navigation";
 import React from "react";
 import { serverAuth } from "@/lib/server-auth";
 import Image from "next/image";
-import Link from "next/link";
 
 export const metadata: Metadata = {
   title: `Sign In | ${info.name} - Free Online Store Builder`,
