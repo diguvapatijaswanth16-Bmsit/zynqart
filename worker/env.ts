@@ -9,6 +9,9 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
   APP_ORIGIN?: string;
+  /** Flipkart Affiliate credentials. Worker secrets only. */
+  FLIPKART_AFFILIATE_ID?: string;
+  FLIPKART_AFFILIATE_TOKEN?: string;
 }
 
 export interface AuthUser {
