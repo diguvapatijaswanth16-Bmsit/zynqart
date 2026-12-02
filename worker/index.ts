@@ -82,6 +82,7 @@ app.get("/api/health", async (c) => {
 
 app.get("/api/marketplace/status", (c) => c.json({
   providers: { flipkart: flipkartConfigured(c.env), amazon: false },
+  ai: { gemini: Boolean(c.env.GEMINI_API_KEY), openai: Boolean(c.env.OPENAI_API_KEY) },
   catalogueIsDemo: true,
 }));
 
