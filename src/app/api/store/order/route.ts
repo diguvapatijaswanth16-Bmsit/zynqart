@@ -1,176 +1,166 @@
 import { NextResponse } from "next/server";
 import db from "@/db";
-import { order, orderItem, product, store } from "@/db/schema";
+import { order, orderItem, product, productVariant, shippingZone, store } from "@/db/schema";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { orderInfoSchema } from "@/schemas";
 import { serverCustomerAuth } from "@/lib/server-auth";
 
-export async function POST(req: Request) {
-  console.log("POST /api/store/order");
+const normalise = (value: string | null | undefined) => (value ?? "").trim().toLowerCase();
 
+export async function POST(req: Request) {
   try {
     const user = await serverCustomerAuth();
-    if (!user) {
-      return new NextResponse("Unauthorized", { status: 401 });
+    if (!user) return new NextResponse("Unauthorized", { status: 401 });
+
+    const parsed = orderInfoSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ errors: parsed.error.flatten() }, { status: 400 });
     }
-
-    const body = await req.json();
-
-    const validatedData = orderInfoSchema.safeParse(body);
-    if (!validatedData.success) {
-      return new NextResponse(
-        JSON.stringify({ errors: validatedData.error.errors }),
-        { status: 400 }
-      );
-    }
-
-    const orderInfo = validatedData.data;
-    // console.log(orderInfo);
-
-    if (user.id !== orderInfo.customerId) {
-      return new NextResponse("Unauthorized", { status: 401 });
-    }
+    const info = parsed.data;
+    if (user.id !== info.customerId) return new NextResponse("Unauthorized", { status: 401 });
 
     const storeInfo = await db.query.store.findFirst({
-      where: eq(store.slug, orderInfo.storeSlug),
+      where: and(eq(store.id, info.storeId), eq(store.slug, info.storeSlug)),
       columns: { id: true, slug: true },
-      with: {
-        bank: { columns: { subaccountCode: true } },
-      },
+      with: { bank: { columns: { subaccountCode: true } } },
     });
+    if (!storeInfo) return new NextResponse("Store not found", { status: 404 });
+    if (!storeInfo.bank?.subaccountCode) return new NextResponse("This store cannot accept payments yet", { status: 400 });
 
-    if (!storeInfo) {
-      // console.log(storeInfo);
-      return new NextResponse("Store not found", { status: 404 });
+    const inputIds = [...new Set(info.items.map((item) => item.productId))];
+    const products = await db.query.product.findMany({
+      where: and(
+        eq(product.storeId, storeInfo.id),
+        eq(product.status, "ACTIVE"),
+        or(inArray(product.id, inputIds), inArray(product.slug, inputIds))
+      ),
+      columns: { id: true, slug: true, name: true, price: true, inStock: true, trackQuantity: true },
+    });
+    const productMap = new Map<string, (typeof products)[number]>();
+    for (const item of products) {
+      productMap.set(item.id, item);
+      productMap.set(item.slug, item);
+    }
+    if (info.items.some((item) => !productMap.has(item.productId))) {
+      return new NextResponse("One or more products are unavailable", { status: 400 });
     }
 
-    if (!storeInfo?.bank?.subaccountCode) {
-      return new NextResponse(
-        "This store cannot accept payments yet! try contacting them for more infomation",
-        {
-          status: 400,
-        }
-      );
+    const variants = info.items.some((item) => item.variantId)
+      ? await db.query.productVariant.findMany({
+          where: inArray(productVariant.productId, products.map((item) => item.id)),
+          columns: { id: true, productId: true, price: true, inStock: true },
+        })
+      : [];
+    const variantMap = new Map(variants.map((item) => [item.id, item]));
+    let subtotal = 0;
+    const pricedItems = info.items.map((item) => {
+      const selected = productMap.get(item.productId)!;
+      const variant = item.variantId ? variantMap.get(item.variantId) : undefined;
+      if (item.variantId && (!variant || variant.productId !== selected.id)) {
+        throw new Error("Invalid product variant");
+      }
+      const price = variant?.price ?? selected.price;
+      if (!Number.isSafeInteger(price) || price < 0) throw new Error("Invalid product price");
+      if (selected.trackQuantity && item.quantity > (variant?.inStock ?? selected.inStock)) {
+        throw new Error("Insufficient stock");
+      }
+      subtotal += price * item.quantity;
+      return {
+        productId: selected.id,
+        productName: selected.name,
+        quantity: item.quantity,
+        price,
+        variantId: variant?.id ?? null,
+      };
+    });
+    if (!Number.isSafeInteger(subtotal) || subtotal <= 0) {
+      return new NextResponse("Invalid order total", { status: 400 });
     }
+
+    const zones = await db.query.shippingZone.findMany({
+      where: and(eq(shippingZone.storeId, storeInfo.id), eq(shippingZone.isActive, true)),
+      columns: { country: true, state: true, area: true, zoneType: true, shippingCost: true, minOrderAmount: true, maxOrderAmount: true },
+    });
+    const country = normalise(info.shippingInfo.country);
+    const state = normalise(info.shippingInfo.state);
+    const area = normalise(info.shippingInfo.area);
+    const zone = zones.filter((item) => {
+      if (normalise(item.country) !== country) return false;
+      if (item.zoneType === "AREA" && (!area || normalise(item.state) !== state || normalise(item.area) !== area)) return false;
+      if (item.zoneType === "STATE" && (!state || normalise(item.state) !== state)) return false;
+      if (item.minOrderAmount !== null && subtotal < item.minOrderAmount) return false;
+      if (item.maxOrderAmount !== null && subtotal > item.maxOrderAmount) return false;
+      return true;
+    }).sort((a, b) => {
+      const rank = (value: string) => value === "AREA" ? 3 : value === "STATE" ? 2 : 1;
+      return rank(b.zoneType) - rank(a.zoneType);
+    })[0];
+    if (!zone) return new NextResponse("Delivery is not available for this address", { status: 400 });
+
+    const shippingCost = zone.shippingCost;
+    const total = subtotal + shippingCost;
+    if (!Number.isSafeInteger(total) || total <= 0) return new NextResponse("Invalid order total", { status: 400 });
+
+    const secret = process.env.PAYSTACK_SECRET_KEY;
+    if (!secret) return new NextResponse("Payment service is not configured", { status: 503 });
 
     const orderId = crypto.randomUUID();
-    // console.log(orderId);
+    const callback = new URL("https://" + storeInfo.slug + ".zynqart.store/api/store/order/confirmation");
+    callback.searchParams.set("orderId", orderId);
+    callback.searchParams.set("storeSlug", storeInfo.slug);
 
-    const paystackParams = {
-      email: user.email,
-      amount: orderInfo.totalAmount * 100,
-      subaccount: storeInfo.bank.subaccountCode,
-      callback_url: `https://${storeInfo.slug}.zynqart.store/api/store/order/confirmation?orderId=${orderId}&storeSlug=${storeInfo.slug}`,
-      // callback_url: `http://${storeInfo.slug}.localhost:3000/api/store/order/confirmation?orderId=${orderId}&storeSlug=${storeInfo.slug}`,
-      metadata: {
-        storeId: orderInfo.storeId,
-        customerId: user.id,
-        orderId,
-      },
-    };
-
-    const paystackResponse = await fetch(
-      "https://api.paystack.co/transaction/initialize",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KEY}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(paystackParams),
-      }
-    );
-
-    const responseData = await paystackResponse.json();
-
-    if (!responseData.status || !responseData.data?.authorization_url) {
-      return new NextResponse("Failed to initialize payment", { status: 400 });
+    const response = await fetch("https://api.paystack.co/transaction/initialize", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + secret, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        email: user.email,
+        amount: total * 100,
+        subaccount: storeInfo.bank.subaccountCode,
+        callback_url: callback.toString(),
+        metadata: { storeId: storeInfo.id, customerId: user.id, orderId },
+      }),
+      cache: "no-store",
+    });
+    if (!response.ok) return new NextResponse("Failed to initialize payment", { status: 502 });
+    const payment = await response.json();
+    if (payment?.status !== true || typeof payment.data?.authorization_url !== "string" ||
+        typeof payment.data?.reference !== "string" || typeof payment.data?.access_code !== "string") {
+      return new NextResponse("Failed to initialize payment", { status: 502 });
     }
 
-    const productIds = orderInfo.items.map((item) => item.productId);
-    
-    // Query products by both ID and slug to handle both cases
-    const products = await db.query.product.findMany({
-      where: and(or(
-        inArray(product.id, productIds),
-        inArray(product.slug, productIds)
-      ), eq(product.storeId, orderInfo.storeId)),
-      columns: { id: true, name: true, slug: true },
-      with: {
-        // variants: {
-        //   columns: { id: true, colorId: true, sizeId: true },
-        //   with: {
-        //     color: { columns: { name: true } },
-        //     size: { columns: { name: true } },
-        //   },
-        // },
-      },
+    await db.transaction(async (tx) => {
+      const created = await tx.insert(order).values({
+        id: orderId,
+        customerId: user.id,
+        storeId: storeInfo.id,
+        paymentStatus: "PENDING",
+        fulfillmentStatus: "PROCESSING",
+        paymentReference: payment.data.reference,
+        paymentAccessCode: payment.data.access_code,
+        subtotal,
+        total,
+        shippingCost,
+        shippingInfo: info.shippingInfo,
+      }).returning({ id: order.id });
+      if (!created[0]?.id) throw new Error("Failed to create order");
+      await tx.insert(orderItem).values(pricedItems.map((item) => ({
+        orderId,
+        productId: item.productId,
+        storeId: storeInfo.id,
+        variantId: item.variantId,
+        quantity: item.quantity,
+        productName: item.productName,
+        price: item.price,
+      })));
     });
 
-    // Create a map that can handle both ID and slug lookups
-    const productMap = new Map();
-    products.forEach(p => {
-      productMap.set(p.id, p);
-      productMap.set(p.slug, p);
-    });
-    // console.log("productMap", productMap);
-
-    // TODO: add variant details to the order item
-   await db.transaction(async (tx) => {
-      const createdOrder = await tx
-        .insert(order)
-        .values({
-          id: orderId,
-          customerId: user.id,
-          storeId: orderInfo.storeId,
-          paymentStatus: "PENDING",
-          fulfillmentStatus: "PROCESSING",
-          paymentReference: responseData.data.reference,
-          paymentAccessCode: responseData.data.access_code,
-          subtotal: orderInfo.subtotal,
-          total: orderInfo.totalAmount,
-          shippingCost: orderInfo.shippingCost,
-          shippingInfo: orderInfo.shippingInfo,
-        })
-        .returning({ id: order.id });
-
-      if (!createdOrder[0].id) throw Error("Failed to create order");
-
-      await tx.insert(orderItem).values(
-        orderInfo.items.map((item) => {
-          // console.log(item);
-          const product = productMap.get(item.productId);
-          if (!product) throw new Error(`Product not found: ${item.productId}`);
-          // let variantDetails = "";
-          // if (item?.variantId) {
-          //   const variant = product.variants.find(
-          //     (v) => v.id === item?.variantId
-          //   );
-          //   if (variant) {
-          //     variantDetails = `Color: ${variant?.color}, Size: ${variant?.size}`;
-          //   }
-          // }
-          return {
-            orderId: createdOrder[0].id,
-            productId: product.id,
-            // variantId: item?.variantId || null,
-            quantity: item.quantity,
-            price: item.price,
-            productName: product.name,
-            // variantDetails: variantDetails || null,
-            storeId: orderInfo.storeId,
-          };
-        })
-      );
-
-      return createdOrder;
-    });
-
-    return NextResponse.json({
-      authorization_url: responseData.data.authorization_url,
-    });
+    return NextResponse.json({ authorization_url: payment.data.authorization_url });
   } catch (error) {
-    console.error("Error in /api/store/order:", error);
+    const message = error instanceof Error ? error.message : "";
+    if (message === "Invalid product variant" || message === "Insufficient stock" || message === "Invalid product price") {
+      return new NextResponse(message, { status: 400 });
+    }
+    console.error("Order creation failed");
     return new NextResponse("Internal Server Error", { status: 500 });
   }
 }
