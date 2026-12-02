@@ -23,6 +23,7 @@ import {
 } from "./auth";
 import { ensureDb, loadProducts, uid } from "./db";
 import type { Env } from "./env";
+import { flipkartConfigured, searchFlipkart } from "./marketplaces/flipkart";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -75,6 +76,36 @@ app.use("*", async (c, next) => {
 app.get("/api/health", async (c) => {
   const db = await dbOf(c.env);
   return c.json({ ok: true, db: Boolean(db), ai: aiConfigured(c.env), products: (await loadProducts(c.env)).length });
+});
+
+/* ------------------------------------------------------ marketplace offers */
+
+app.get("/api/marketplace/status", (c) => c.json({
+  providers: { flipkart: flipkartConfigured(c.env), amazon: false },
+  catalogueIsDemo: true,
+}));
+
+app.get("/api/marketplace/search", async (c) => {
+  const query = (c.req.query("q") ?? "").trim();
+  if (query.length < 2 || query.length > 80) {
+    return c.json({ error: "Enter a search between 2 and 80 characters." }, 400);
+  }
+  if (!flipkartConfigured(c.env)) {
+    return c.json({ error: "Live retailer prices are not connected yet. Configure the Flipkart Affiliate credentials on the Worker." }, 503);
+  }
+  if (!rateLimit("marketplace:" + clientKey(c), 12, 60_000)) {
+    return c.json({ error: "Too many live price searches. Please wait a moment." }, 429);
+  }
+  try {
+    const offers = await searchFlipkart(c.env, query, 10);
+    return c.json({
+      offers,
+      source: "flipkart-affiliate" as const,
+      fetchedAt: new Date().toISOString(),
+    }, 200, { "Cache-Control": "private, max-age=60" });
+  } catch {
+    return c.json({ error: "The retailer price service is temporarily unavailable. Please try again later." }, 502);
+  }
 });
 
 /* ---------------------------------------------------------------- products */
