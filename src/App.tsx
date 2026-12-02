@@ -7,6 +7,7 @@ import ComparePage from "./pages/Compare";
 import BudgetPage from "./pages/Budget";
 import WishlistPage from "./pages/Wishlist";
 import AuthPage from "./pages/Auth";
+import LivePricesPage from "./pages/LivePrices";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -24,6 +25,7 @@ export default function App() {
         <Route path="/" element={<Navigate to="/assistant" replace />} />
         <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/explore" element={<ExplorePage />} />
+        <Route path="/live-prices" element={<LivePricesPage />} />
         <Route path="/compare" element={<ComparePage />} />
         <Route path="/budget" element={<BudgetPage />} />
         <Route path="/wishlist" element={<WishlistPage />} />
