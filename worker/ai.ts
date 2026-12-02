@@ -9,7 +9,7 @@ const DEFAULT_MODEL = "gpt-4o-mini";
 const MAX_HISTORY = 8;
 
 export function aiConfigured(env: Env): boolean {
-  return Boolean(env.OPENAI_API_KEY);
+  return Boolean(env.GEMINI_API_KEY || env.OPENAI_API_KEY);
 }
 
 function baseUrl(env: Env): string {
@@ -174,6 +174,73 @@ interface LlmMessage {
   content: string | unknown[];
 }
 
+type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
+
+function geminiParts(content: string | unknown[]): GeminiPart[] {
+  if (typeof content === "string") return [{ text: content }];
+  const parts: GeminiPart[] = [];
+  for (const raw of content) {
+    if (!raw || typeof raw !== "object") continue;
+    const item = raw as Record<string, unknown>;
+    if (item.type === "text" && typeof item.text === "string") {
+      parts.push({ text: item.text });
+      continue;
+    }
+    if (item.type === "image_url" && item.image_url && typeof item.image_url === "object") {
+      const image = item.image_url as Record<string, unknown>;
+      const url = typeof image.url === "string" ? image.url : "";
+      const match = /^data:([a-zA-Z0-9.+-]+\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(url);
+      if (match) parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+    }
+  }
+  return parts;
+}
+
+/** Calls Gemini from the Worker; the API key is never exposed to the browser. */
+async function geminiGenerate(env: Env, messages: LlmMessage[], maxTokens = 700, jsonMode = false): Promise<string> {
+  if (!env.GEMINI_API_KEY) throw new Error("Gemini API key is not configured");
+  const systemText = messages
+    .filter((message) => message.role === "system")
+    .map((message) => typeof message.content === "string" ? message.content : geminiParts(message.content).map((part) => "text" in part ? part.text : "").join("\\n"))
+    .filter(Boolean)
+    .join("\\n\\n");
+  const contents = messages
+    .filter((message) => message.role !== "system")
+    .map((message) => ({
+      role: message.role === "assistant" ? "model" : "user",
+      parts: geminiParts(message.content),
+    }))
+    .filter((message) => message.parts.length > 0);
+  if (!contents.length) throw new Error("Gemini request has no user content");
+
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+      encodeURIComponent(env.GEMINI_MODEL || "gemini-3.8-flash") + ":generateContent",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+        contents,
+        generationConfig: {
+          temperature: 0.4,
+          maxOutputTokens: maxTokens,
+          ...(jsonMode ? { responseMimeType: "application/json" } : {}),
+        },
+      }),
+      signal: AbortSignal.timeout(25_000),
+    },
+  );
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    throw new Error("Gemini API " + response.status + ": " + detail.slice(0, 250));
+  }
+  const payload = await response.json() as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[];
+  };
+  return (payload.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? "").join("").trim();
+}
+
 async function llmFetch(env: Env, body: Record<string, unknown>): Promise<Response> {
   const response = await fetch(`${baseUrl(env)}/chat/completions`, {
     method: "POST",
@@ -191,6 +258,11 @@ async function llmFetch(env: Env, body: Record<string, unknown>): Promise<Respon
 }
 
 async function llmJson<T>(env: Env, messages: LlmMessage[], maxTokens = 700): Promise<T> {
+  if (env.GEMINI_API_KEY) {
+    const content = await geminiGenerate(env, messages, maxTokens, true);
+    const cleaned = content.replace(/^```(?:json)?/i, "").replace(/```$/, "").trim();
+    return JSON.parse(cleaned) as T;
+  }
   const response = await llmFetch(env, {
     messages,
     max_tokens: maxTokens,
@@ -268,29 +340,36 @@ export async function streamChat(
 
       try {
         controller.enqueue(sse({ type: "meta", source: "llm" }));
-        const response = await llmFetch(env, { messages, stream: true });
-        const reader = response.body?.getReader();
-        if (!reader) throw new Error("LLM returned an empty stream");
-        const decoder = new TextDecoder();
-        let buffer = "";
+        if (env.GEMINI_API_KEY) {
+          const generated = await geminiGenerate(env, messages, 900, false);
+          // Keep the existing token-like UI events while using Gemini's complete response.
+          const chunks = generated.match(/.{1,48}(?:\\s|$)/g) ?? [generated];
+          for (const chunk of chunks) handle(chunk);
+        } else {
+          const response = await llmFetch(env, { messages, stream: true });
+          const reader = response.body?.getReader();
+          if (!reader) throw new Error("LLM returned an empty stream");
+          const decoder = new TextDecoder();
+          let buffer = "";
 
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (!trimmed.startsWith("data:")) continue;
-            const data = trimmed.slice(5).trim();
-            if (!data || data === "[DONE]") continue;
-            try {
-              const parsed = JSON.parse(data) as { choices?: { delta?: { content?: string } }[] };
-              const token = parsed.choices?.[0]?.delta?.content;
-              if (token) handle(token);
-            } catch {
-              /* partial frame — ignore */
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+            for (const line of lines) {
+              const trimmed = line.trim();
+              if (!trimmed.startsWith("data:")) continue;
+              const data = trimmed.slice(5).trim();
+              if (!data || data === "[DONE]") continue;
+              try {
+                const parsed = JSON.parse(data) as { choices?: { delta?: { content?: string } }[] };
+                const token = parsed.choices?.[0]?.delta?.content;
+                if (token) handle(token);
+              } catch {
+                /* partial frame — ignore */
+              }
             }
           }
         }
