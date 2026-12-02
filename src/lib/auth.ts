@@ -21,14 +21,14 @@ export const auth = betterAuth({
     enabled: true,
     requireEmailVerification: true,
     autoSignIn: false,
-    sendResetPassword: async ({ user, url }) => {
+    sendResetPassword: async ({ user, url, token }, request) => {
       await mailService.sendPasswordResetEmail(user.email, url);
     },
   },
   emailVerification: {
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
+    sendVerificationEmail: async ({ user, url, token }, request) => {
       await mailService.sendVerificationEmail(user.email, url);
     },
   },
