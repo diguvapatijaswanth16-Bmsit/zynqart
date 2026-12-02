@@ -5,11 +5,15 @@ import {
   motion,
   useScroll,
   useTransform,
+  AnimatePresence,
 } from "framer-motion";
 import {
   ArrowRight,
+  Menu,
+  X,
   ArrowUpRight,
   Instagram,
+  Linkedin,
   Mail,
   Check,
   Zap,
@@ -28,6 +32,7 @@ import {
   Shield,
 } from "lucide-react";
 import Link from "next/link";
+import { ModeToggle } from "./mode-toggle";
 import formatPrice from "@/lib/price-formatter";
 
 // --- Types & Data ---
@@ -535,7 +540,7 @@ const Philosophy = () => {
                   ecommerce website. Instead of sending random screenshots and
                   relying on voice notes for social selling on WhatsApp or
                   Instagram, your customers get a seamless browsing experience.
-                  Stop answering &quot;DM for price&quot; and start directing your
+                  Stop answering "DM for price" and start directing your
                   audience to your own link.
                 </p>
               </div>
