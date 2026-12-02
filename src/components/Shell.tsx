@@ -19,6 +19,7 @@ export function Footer() {
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
           <Link to="/assistant" className="hover:text-foreground">Assistant</Link>
           <Link to="/explore" className="hover:text-foreground">Explore</Link>
+          <Link to="/live-prices" className="hover:text-foreground">Live prices</Link>
           <Link to="/compare" className="hover:text-foreground">Compare</Link>
           <Link to="/budget" className="hover:text-foreground">Budget</Link>
           <Link to="/wishlist" className="hover:text-foreground">Wishlist</Link>
