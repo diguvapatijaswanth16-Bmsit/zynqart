@@ -2,8 +2,15 @@ from pathlib import Path
 import re
 
 root = Path(".")
-skip = {".git", "node_modules", ".next", ".vercel", "coverage"}
+skip = {".git", ".github", "node_modules", ".next", ".vercel", "coverage"}
 suffixes = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc", ".md", ".mdx", ".html", ".css", ".scss", ".sql", ".yml", ".yaml", ".txt", ".webmanifest", ".xml", ".svg"}
+# Rename public asset paths containing the old product name without changing binary contents.
+for f in sorted(root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+    if "zynkart" in f.name.lower() and not any(part in skip for part in f.parts):
+        renamed = f.with_name(re.sub("zynkart", "zynqart", f.name, flags=re.IGNORECASE))
+        if renamed != f and not renamed.exists():
+            f.rename(renamed)
+
 for f in root.rglob("*"):
     if not f.is_file() or any(part in skip for part in f.parts):
         continue
