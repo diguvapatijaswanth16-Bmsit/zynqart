@@ -3,11 +3,14 @@ import { GitCompareArrows, X } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { ReactNode } from "react";
 import { useStore } from "@/lib/store";
+import { uiCopy } from "@shared/i18n";
 import { Button } from "./ui/button";
 import { TopNav } from "./TopNav";
 import { FloatingChatWidget } from "./FloatingChatWidget";
 
 export function Footer() {
+  const { language } = useStore();
+  const copy = uiCopy(language);
   return (
     <footer className="mt-16 border-t border-border/50 bg-background/40">
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-8 text-sm sm:flex-row sm:items-center sm:justify-between sm:px-6">
@@ -15,24 +18,25 @@ export function Footer() {
           <p className="font-display text-base font-semibold">
             Zynq<span className="text-primary">art</span>
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">Find the right product, not just any product.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{copy.footerTagline}</p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-          <Link to="/assistant" className="hover:text-foreground">Assistant</Link>
-          <Link to="/explore" className="hover:text-foreground">Explore</Link>
-          <Link to="/live-prices" className="hover:text-foreground">Live prices</Link>
-          <Link to="/compare" className="hover:text-foreground">Compare</Link>
-          <Link to="/budget" className="hover:text-foreground">Budget</Link>
-          <Link to="/wishlist" className="hover:text-foreground">Wishlist</Link>
+          <Link to="/assistant" className="hover:text-foreground">{copy.assistant}</Link>
+          <Link to="/explore" className="hover:text-foreground">{copy.explore}</Link>
+          <Link to="/live-prices" className="hover:text-foreground">{copy.livePrices}</Link>
+          <Link to="/compare" className="hover:text-foreground">{copy.compare}</Link>
+          <Link to="/budget" className="hover:text-foreground">{copy.budget}</Link>
+          <Link to="/wishlist" className="hover:text-foreground">{copy.wishlist}</Link>
         </nav>
-        <p className="text-xs text-muted-foreground">Built for ETC project: AI in E-Commerce</p>
+        <p className="text-xs text-muted-foreground">{copy.project}</p>
       </div>
     </footer>
   );
 }
 
 export function CompareTray() {
-  const { compare, products, clearCompare } = useStore();
+  const { compare, products, clearCompare, language } = useStore();
+  const copy = uiCopy(language);
   const location = useLocation();
   const navigate = useNavigate();
   const selected = compare.map((id) => products.find((p) => p.id === id)).filter(Boolean);
@@ -62,7 +66,7 @@ export function CompareTray() {
             <Button size="sm" onClick={() => navigate("/compare")}>
               Compare
             </Button>
-            <Button size="icon-sm" variant="ghost" aria-label="Clear comparison" onClick={clearCompare}>
+            <Button size="icon-sm" variant="ghost" aria-label={copy.clear} onClick={clearCompare}>
               <X className="h-4 w-4" aria-hidden />
             </Button>
           </div>
@@ -73,13 +77,15 @@ export function CompareTray() {
 }
 
 export function PageShell({ children }: { children: ReactNode }) {
+  const { language } = useStore();
+  const copy = uiCopy(language);
   return (
     <div className="flex min-h-screen flex-col">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[200] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-primary-foreground"
       >
-        Skip to content
+        {copy.skip}
       </a>
       <div className="cinema-bg" aria-hidden />
       <TopNav />
