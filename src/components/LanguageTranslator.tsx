@@ -3,7 +3,7 @@ import { useStore } from "@/lib/store";
 import { translateUiText, type LangCode } from "@shared/i18n";
 
 const ATTRS = ["placeholder", "aria-label", "title", "alt"] as const;
-const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEXTAREA", "INPUT", "OPTION", "CODE", "PRE"]);
+const SKIP = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "OPTION", "CODE", "PRE"]);
 
 export function LanguageTranslator() {
   const { language } = useStore();
