@@ -17,23 +17,24 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { LANGUAGES, type LangCode } from "@shared/i18n";
+import { LANGUAGES, uiCopy, type LangCode } from "@shared/i18n";
 import { cn } from "@/lib/utils";
 import { useStore } from "@/lib/store";
 import { Button } from "./ui/button";
 
 const LINKS = [
-  { to: "/assistant", label: "Assistant", icon: Sparkles },
-  { to: "/explore", label: "Explore", icon: Compass },
-  { to: "/live-prices", label: "Live prices", icon: ShoppingBag },
-  { to: "/compare", label: "Compare", icon: GitCompareArrows },
-  { to: "/budget", label: "Budget", icon: Wallet },
-  { to: "/wishlist", label: "Wishlist", icon: Heart },
+  { to: "/assistant", labelKey: "assistant", icon: Sparkles },
+  { to: "/explore", labelKey: "explore", icon: Compass },
+  { to: "/live-prices", labelKey: "livePrices", icon: ShoppingBag },
+  { to: "/compare", labelKey: "compare", icon: GitCompareArrows },
+  { to: "/budget", labelKey: "budget", icon: Wallet },
+  { to: "/wishlist", labelKey: "wishlist", icon: Heart },
 ];
 
 export function TopNav() {
   const { user, signOut, theme, toggleTheme, language, setLanguage, wishlist, compare } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const copy = uiCopy(language);
   const navigate = useNavigate();
 
   const counts: Record<string, number> = { "/compare": compare.length, "/wishlist": wishlist.length };
@@ -58,12 +59,12 @@ export function TopNav() {
         </Link>
 
         <nav aria-label="Main" className="ml-4 hidden items-center gap-1 lg:flex">
-          {LINKS.map(({ to, label, icon: Icon }) => (
+          {LINKS.map(({ to, labelKey, icon: Icon }) => (
             <NavLink key={to} to={to} className={linkClass}>
               {({ isActive }) => (
                 <>
                   <Icon className="h-4 w-4" aria-hidden />
-                  {label}
+                  {copy[labelKey]}
                   {counts[to] ? (
                     <span className="ml-0.5 rounded-full bg-primary/20 px-1.5 text-[10px] font-semibold text-primary">{counts[to]}</span>
                   ) : null}
@@ -127,13 +128,13 @@ export function TopNav() {
                     onSelect={() => navigate("/wishlist")}
                     className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 outline-none data-[highlighted]:bg-white/10"
                   >
-                    <Heart className="h-3.5 w-3.5" aria-hidden /> Wishlist & alerts
+                    <Heart className="h-3.5 w-3.5" aria-hidden /> {copy.wishlistAlerts}
                   </DropdownMenu.Item>
                   <DropdownMenu.Item
                     onSelect={() => void signOut()}
                     className="flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-rose-300 outline-none data-[highlighted]:bg-rose-500/15"
                   >
-                    <LogOut className="h-3.5 w-3.5" aria-hidden /> Sign out
+                    <LogOut className="h-3.5 w-3.5" aria-hidden /> {copy.signOut}
                   </DropdownMenu.Item>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
