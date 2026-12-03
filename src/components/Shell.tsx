@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { Button } from "./ui/button";
 import { TopNav } from "./TopNav";
+import { FloatingChatWidget } from "./FloatingChatWidget";
 
 export function Footer() {
   return (
@@ -87,6 +88,7 @@ export function PageShell({ children }: { children: ReactNode }) {
       </main>
       <Footer />
       <CompareTray />
+      <FloatingChatWidget />
     </div>
   );
 }
