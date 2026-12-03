@@ -7,6 +7,7 @@ import { uiCopy } from "@shared/i18n";
 import { Button } from "./ui/button";
 import { TopNav } from "./TopNav";
 import { FloatingChatWidget } from "./FloatingChatWidget";
+import { LanguageTranslator } from "./LanguageTranslator";
 
 export function Footer() {
   const { language } = useStore();
@@ -90,6 +91,7 @@ export function PageShell({ children }: { children: ReactNode }) {
       <div className="cinema-bg" aria-hidden />
       <TopNav />
       <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-6 sm:px-6 sm:pt-8">
+        <LanguageTranslator />
         {children}
       </main>
       <Footer />
