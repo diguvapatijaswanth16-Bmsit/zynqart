@@ -96,6 +96,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<LangCode>(() => read<LangCode>(LS.language, "en"));
   const [theme, setTheme] = useState<"dark" | "light">(() => read<"dark" | "light">(LS.theme, "dark"));
   const [needs, setNeedsState] = useState<Needs | null>(() => read<Needs | null>(LS.needs, null));
+  useEffect(() => {
+    document.documentElement.lang = language;
+    write(LS.language, language);
+  }, [language]);
+
 
   const reloadProducts = useCallback(async () => {
     setProductsLoading(true);
