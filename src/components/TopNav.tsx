@@ -78,7 +78,7 @@ export function TopNav() {
 
         <div className="ml-auto flex items-center gap-1.5">
           <label className="sr-only" htmlFor="lang-select">
-            Assistant language
+            Website language
           </label>
           <div className="relative hidden items-center sm:flex">
             <Languages className="pointer-events-none absolute left-2 h-3.5 w-3.5 text-muted-foreground" aria-hidden />
@@ -87,7 +87,7 @@ export function TopNav() {
               value={language}
               onChange={(event) => setLanguage(event.target.value as LangCode)}
               className="h-9 appearance-none rounded-full border border-border/70 bg-white/5 pl-7 pr-6 text-xs text-foreground transition hover:border-primary/40 focus-visible:outline-none"
-              aria-label="Assistant language"
+              aria-label="Website language"
             >
               {LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code} className="bg-background text-foreground">
@@ -187,14 +187,14 @@ export function TopNav() {
               ))}
               <div className="mt-1 flex items-center gap-2 border-t border-border/60 pt-2">
                 <label htmlFor="lang-select-mobile" className="sr-only">
-                  Assistant language
+                  Website language
                 </label>
                 <select
                   id="lang-select-mobile"
                   value={language}
                   onChange={(event) => setLanguage(event.target.value as LangCode)}
                   className="h-9 flex-1 rounded-xl border border-border/70 bg-white/5 px-3 text-xs"
-                  aria-label="Assistant language"
+                  aria-label="Website language"
                 >
                   {LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code} className="bg-background text-foreground">
