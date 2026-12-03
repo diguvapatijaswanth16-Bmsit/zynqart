@@ -64,7 +64,7 @@ export function TopNav() {
               {({ isActive }) => (
                 <>
                   <Icon className="h-4 w-4" aria-hidden />
-                  {copy[labelKey]}
+                  {copy[labelKey as keyof typeof copy]}
                   {counts[to] ? (
                     <span className="ml-0.5 rounded-full bg-primary/20 px-1.5 text-[10px] font-semibold text-primary">{counts[to]}</span>
                   ) : null}
