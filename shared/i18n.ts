@@ -315,9 +315,6 @@ export function translateUiText(value: string, code: LangCode): string {
   if (!dictionary) return value;
   const trimmed = value.trim();
   const translated = dictionary[trimmed];
-  if (!translated) {
-    const original = Object.entries(dictionary).find(([, target]) => target === trimmed)?.[0];
-    return original ? value.replace(trimmed, original) : value;
-  }
-  return value.replace(trimmed, translated);
+  if (translated) return value.replace(trimmed, translated);
+  return value;
 }
