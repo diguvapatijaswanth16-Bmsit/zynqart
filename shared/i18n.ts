@@ -310,11 +310,14 @@ const UI_TRANSLATIONS: Partial<Record<LangCode, Record<string, string>>> = {
 };
 
 export function translateUiText(value: string, code: LangCode): string {
-  if (code === "en") return value;
+  const trimmed = value.trim();
+  if (!trimmed) return value;
+  const dictionaries = Object.values(UI_TRANSLATIONS);
+  const original = dictionaries.flatMap((entry) => Object.entries(entry ?? {})).find(([, translated]) => translated === trimmed)?.[0] ?? trimmed;
+  if (code === "en") return value.replace(trimmed, original);
   const dictionary = UI_TRANSLATIONS[code];
   if (!dictionary) return value;
-  const trimmed = value.trim();
-  const translated = dictionary[trimmed];
+  const translated = dictionary[original];
   if (translated) return value.replace(trimmed, translated);
   return value;
 }
