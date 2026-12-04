@@ -13,7 +13,19 @@ export type SupportIntent =
   | "delivery"
   | "human";
 
-/** Words that are common to every language's keyword set. */
+/** Common words that must never become intent triggers on their own. */
+const STOP_WORDS = new Set([
+  "where", "when", "what", "how", "why", "which", "who", "whom", "whose",
+  "is", "are", "was", "were", "be", "been", "being",
+  "do", "does", "did", "can", "could", "will", "would", "should", "may", "might", "must",
+  "have", "has", "had", "a", "an", "the", "and", "or", "but", "if", "then", "else",
+  "for", "to", "of", "in", "on", "at", "by", "with", "from", "as", "about",
+  "this", "that", "these", "those", "my", "your", "our", "their", "its",
+  "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them",
+  "please", "tell", "any", "some", "no", "not", "too", "very", "just", "only", "also",
+  "there", "here", "now", "then", "than", "so", "yet", "still",
+]);
+
 const BASE_KEYWORDS: Record<Exclude<SupportIntent, "human">, string[]> = {
   status: ["where is", "where's", "order status", "track", "my order", "status"],
   eta: ["when will", "when does", "arrive", "arrival", "how long", "eta", "delivery time"],
@@ -45,8 +57,9 @@ function keywordsFor(lang: string): {
     Object.entries(BASE_KEYWORDS).map(([intent, words]) => [intent, [...words]]),
   ) as Record<Exclude<SupportIntent, "human">, string[]>;
 
-  // The four quick questions are localised in every language; use both the
-  // whole phrase and its words so paraphrases still match.
+  // The four quick questions are localised in every language; use the whole
+  // phrase plus only its significant (non-stop) words so common question words
+  // do not become triggers.
   const quick: Array<[Exclude<SupportIntent, "human">, string]> = [
     ["status", tr(lang, "support.q1")],
     ["eta", tr(lang, "support.q2")],
@@ -54,14 +67,21 @@ function keywordsFor(lang: string): {
     ["cancel", tr(lang, "support.q4")],
   ];
   for (const [intent, phrase] of quick) {
-    keywords[intent].push(phrase.toLowerCase(), ...wordsOf(phrase));
+    const lowered = phrase.toLowerCase();
+    keywords[intent].push(lowered);
+    for (const word of wordsOf(lowered)) {
+      if (word.length >= 4 && !STOP_WORDS.has(word)) keywords[intent].push(word);
+    }
   }
 
   // Localised call affordance helps detect "I want to talk to someone".
   const callPhrase = tr(lang, "support.call");
-  const human = [...BASE_HUMAN, callPhrase.toLowerCase(), ...wordsOf(callPhrase)];
-  // The support.human answer names voice support; a few of its words are useful triggers.
-  human.push(...wordsOf(tr(lang, "support.human")));
+  const human = [...BASE_HUMAN, callPhrase.toLowerCase()];
+  for (const word of wordsOf(callPhrase.toLowerCase())) {
+    if (word.length >= 4 && !STOP_WORDS.has(word)) human.push(word);
+  }
+  // A couple of explicit voice-support triggers (kept short and specific).
+  human.push("voice", "support");
 
   return { keywords, human };
 }
@@ -71,8 +91,14 @@ export function detectIntent(text: string, lang: string = "en"): SupportIntent |
   const q = ` ${text.toLowerCase()} `;
   const { keywords, human } = keywordsFor(lang);
   if (human.some((word) => word && q.includes(word))) return "human";
-  for (const [intent, words] of Object.entries(keywords)) {
-    if (words.some((word) => word && q.includes(word))) return intent as SupportIntent;
+  // Check the more specific topics before the generic "status" one, so a
+  // question like "can I return my order?" is not swallowed by "order".
+  const priority: Array<Exclude<SupportIntent, "human">> = [
+    "returns", "refund", "cancel", "payment", "invoice", "delivery", "eta", "status",
+  ];
+  for (const intent of priority) {
+    const words = keywords[intent];
+    if (words?.some((word) => word && q.includes(word))) return intent;
   }
   return null;
 }
