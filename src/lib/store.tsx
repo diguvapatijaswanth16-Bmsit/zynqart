@@ -7,10 +7,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { Needs, PriceAlert, Product, SessionUser } from "@shared/types";
-import type { LangCode } from "@shared/i18n";
+import type { CartLine, Needs, Order, PriceAlert, Product, SessionUser } from "@shared/types";
+import { dataText, tr, type LangCode } from "@shared/i18n";
 import { api } from "./api";
 import { useToast } from "@/components/Toaster";
+import { cityLabel, cityOf, deliveryHours, etaText, orderCode } from "./orders";
 
 const LS = {
   wishlist: "zyn.wishlist",
@@ -19,6 +20,9 @@ const LS = {
   language: "zyn.language",
   theme: "zyn.theme",
   needs: "zyn.needs",
+  cart: "zyn.cart",
+  orders: "zyn.orders",
+  city: "zyn.city",
 };
 
 function read<T>(key: string, fallback: T): T {
@@ -59,9 +63,21 @@ interface AppStore {
   toggleCompare: (id: string) => void;
   clearCompare: () => void;
 
+  cart: CartLine[];
+  cartCount: number;
+  addToCart: (product: Product, qty?: number) => void;
+  setCartQty: (productId: string, qty: number) => void;
+  removeFromCart: (productId: string) => void;
+
   alerts: PriceAlert[];
   addAlert: (product: Product, targetPrice: number) => Promise<void>;
   removeAlert: (productId: string) => Promise<void>;
+
+  orders: Order[];
+  city: string;
+  setCity: (city: string) => void;
+  placeOrder: () => Order | null;
+  cancelOrder: (orderId: string) => void;
 
   language: LangCode;
   setLanguage: (lang: LangCode) => void;
@@ -92,6 +108,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [wishlist, setWishlist] = useState<string[]>(() => read<string[]>(LS.wishlist, []));
   const [compare, setCompare] = useState<string[]>(() => read<string[]>(LS.compare, []));
+  const [cart, setCart] = useState<CartLine[]>(() => read<CartLine[]>(LS.cart, []));
+  const [orders, setOrders] = useState<Order[]>(() => read<Order[]>(LS.orders, []));
+  const [city, setCity] = useState<string>(() => read<string>(LS.city, "bengaluru"));
   const [alerts, setAlerts] = useState<PriceAlert[]>(() => read<PriceAlert[]>(LS.alerts, []));
   const [language, setLanguageState] = useState<LangCode>(() => read<LangCode>(LS.language, "en"));
   const [theme, setTheme] = useState<"dark" | "light">(() => read<"dark" | "light">(LS.theme, "dark"));
@@ -124,12 +143,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const ids = merged.items.map((i) => i.productId);
       setWishlist(ids);
       write(LS.wishlist, ids);
-      if (localIds.length) push({ title: "Wishlist synced", description: "Your saved items are now on every device.", variant: "success" });
+      if (localIds.length) push({ title: tr(language, "toast.wishlistSynced"), description: tr(language, "toast.wishlistSyncedDesc"), variant: "success" });
       return nextUser;
     } catch {
       return nextUser;
     }
-  }, [push]);
+  }, [language, push]);
 
   const refreshUser = useCallback(async () => {
     try {
@@ -167,8 +186,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     write(LS.theme, theme);
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
   useEffect(() => write(LS.wishlist, wishlist), [wishlist]);
   useEffect(() => write(LS.compare, compare), [compare]);
+  useEffect(() => write(LS.cart, cart), [cart]);
+  useEffect(() => write(LS.orders, orders), [orders]);
+  useEffect(() => write(LS.city, city), [city]);
   useEffect(() => write(LS.alerts, alerts), [alerts]);
   useEffect(() => write(LS.language, language), [language]);
   useEffect(() => write(LS.needs, needs), [needs]);
@@ -179,8 +205,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // optimistic update
       setWishlist((current) => (saved ? current.filter((id) => id !== product.id) : [product.id, ...current]));
       push({
-        title: saved ? `Removed from wishlist` : `Saved ${product.name}`,
-        description: saved ? undefined : user ? "Synced to your account." : "Saved on this device — sign in to sync.",
+        title: saved
+          ? tr(language, "toast.removedWishlist")
+          : tr(language, "toast.savedProduct", { name: dataText(product.name, language) }),
+        description: saved
+          ? undefined
+          : user
+            ? tr(language, "toast.syncedAccount")
+            : tr(language, "toast.savedDevice"),
         variant: saved ? "default" : "success",
       });
       try {
@@ -189,10 +221,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         setWishlist((current) => (saved ? [product.id, ...current] : current.filter((id) => id !== product.id)));
-        push({ title: "Could not update wishlist", description: error instanceof Error ? error.message : "Try again", variant: "error" });
+        push({
+          title: tr(language, "toast.wishlistFailed"),
+          description: error instanceof Error ? error.message : tr(language, "toast.tryAgain"),
+          variant: "error",
+        });
       }
     },
-    [push, user, wishlist],
+    [language, push, user, wishlist],
   );
 
   const toggleCompare = useCallback<AppStore["toggleCompare"]>(
@@ -200,13 +236,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCompare((current) => {
         if (current.includes(id)) return current.filter((x) => x !== id);
         if (current.length >= 4) {
-          push({ title: "Compare holds 4 products", description: "Remove one to add another.", variant: "error" });
+          push({
+            title: tr(language, "toast.compareLimit"),
+            description: tr(language, "toast.compareLimitDesc"),
+            variant: "error",
+          });
           return current;
         }
         return [...current, id];
       });
     },
-    [push],
+    [language, push],
   );
 
   const addAlert = useCallback<AppStore["addAlert"]>(
@@ -219,15 +259,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         await api.addAlert(product.id, target);
         push({
-          title: "Price alert set",
-          description: `We'll flag ${product.name} at or below ₹${target.toLocaleString("en-IN")}.`,
+          title: tr(language, "toast.alertSet"),
+          description: tr(language, "toast.alertSetDesc", {
+            name: dataText(product.name, language),
+            price: `₹${target.toLocaleString("en-IN")}`,
+          }),
           variant: "success",
         });
       } catch (error) {
-        push({ title: "Saved on this device only", description: error instanceof Error ? error.message : undefined, variant: "error" });
+        push({
+          title: tr(language, "toast.alertDevice"),
+          description: error instanceof Error ? error.message : undefined,
+          variant: "error",
+        });
       }
     },
-    [push],
+    [language, push],
   );
 
   const removeAlert = useCallback<AppStore["removeAlert"]>(
@@ -245,14 +292,95 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await api.logout();
     setUser(null);
-    push({ title: "Signed out", description: "Your wishlist stayed on this device." });
-  }, [push]);
+    push({ title: tr(language, "toast.signedOut"), description: tr(language, "toast.signedOutDesc") });
+  }, [language, push]);
 
   const setLanguage = useCallback((next: LangCode) => {
     setLanguageState(next);
   }, []);
 
   const clearCompare = useCallback(() => setCompare([]), []);
+
+  const addToCart = useCallback<AppStore["addToCart"]>(
+    (product, qty = 1) => {
+      setCart((current) => {
+        const existing = current.find((line) => line.productId === product.id);
+        if (existing) {
+          return current.map((line) =>
+            line.productId === product.id ? { ...line, qty: Math.min(9, line.qty + qty) } : line,
+          );
+        }
+        return [...current, { productId: product.id, qty }];
+      });
+      push({
+        title: tr(language, "cart.added"),
+        description: tr(language, "cart.addedDesc", { name: dataText(product.name, language) }),
+        variant: "success",
+      });
+    },
+    [language, push],
+  );
+
+  const setCartQty = useCallback<AppStore["setCartQty"]>((productId, qty) => {
+    setCart((current) =>
+      qty <= 0
+        ? current.filter((line) => line.productId !== productId)
+        : current.map((line) =>
+            line.productId === productId ? { ...line, qty: Math.min(9, Math.max(1, qty)) } : line,
+          ),
+    );
+  }, []);
+
+  const removeFromCart = useCallback<AppStore["removeFromCart"]>((productId) => {
+    setCart((current) => current.filter((line) => line.productId !== productId));
+  }, []);
+
+  const placeOrder = useCallback<AppStore["placeOrder"]>(() => {
+    const lines = cart
+      .map((line) => {
+        const product = products.find((p) => p.id === line.productId);
+        return product ? { productId: product.id, name: product.name, qty: line.qty, price: product.price } : null;
+      })
+      .filter((line): line is { productId: string; name: string; qty: number; price: number } => Boolean(line));
+    if (!lines.length) {
+      push({ title: tr(language, "cart.emptyOrder"), variant: "error" });
+      return null;
+    }
+    const destination = cityOf(city);
+    const hours = deliveryHours(destination.km);
+    const now = Date.now();
+    const order: Order = {
+      id: orderCode(),
+      items: lines,
+      total: lines.reduce((sum, line) => sum + line.price * line.qty, 0),
+      city: destination.id,
+      distanceKm: destination.km,
+      totalHours: hours,
+      placedAt: now,
+      etaAt: now + hours * 3600_000,
+      cancelledAt: null,
+    };
+    setOrders((current) => [order, ...current]);
+    setCart([]);
+    push({
+      title: tr(language, "orders.toast"),
+      description: tr(language, "orders.toastDesc", {
+        id: order.id,
+        days: etaText(hours, language),
+        city: cityLabel(destination.id, language),
+      }),
+      variant: "success",
+    });
+    return order;
+  }, [cart, city, language, products, push]);
+
+  const cancelOrder = useCallback<AppStore["cancelOrder"]>((orderId) => {
+    setOrders((current) =>
+      current.map((order) => (order.id === orderId ? { ...order, cancelledAt: order.cancelledAt ?? Date.now() } : order)),
+    );
+  }, []);
+
+  const cartCount = cart.reduce((count, line) => count + line.qty, 0);
 
   const value = useMemo<AppStore>(
     () => ({
@@ -272,6 +400,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       compare,
       toggleCompare,
       clearCompare,
+      cart,
+      cartCount,
+      addToCart,
+      setCartQty,
+      removeFromCart,
+      orders,
+      city,
+      setCity,
+      placeOrder,
+      cancelOrder,
       alerts,
       addAlert,
       removeAlert,
@@ -283,9 +421,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setNeeds: setNeedsState,
     }),
     [
-      addAlert, aiEnabled, alerts, authReady, clearCompare, compare, googleEnabled, language, needs, products,
-      productsError, productsLoading, refreshUser, reloadProducts, removeAlert, setLanguage, signOut, theme,
-      toggleCompare, toggleWishlist, user, wishlist,
+      addAlert, addToCart, aiEnabled, alerts, authReady, cancelOrder, cart, cartCount, city, clearCompare, compare,
+      googleEnabled, language, needs, orders, placeOrder, products, productsError, productsLoading, refreshUser,
+      reloadProducts, removeAlert, removeFromCart, setCartQty, setCity, setLanguage, signOut, theme, toggleCompare,
+      toggleWishlist, user, wishlist,
     ],
   );
 
