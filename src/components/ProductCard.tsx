@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { GitCompareArrows, Heart, Star } from "lucide-react";
+import { GitCompareArrows, Heart, ShoppingBag, Star } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import type { Recommendation, ScoredProduct } from "@shared/types";
 import { Badge, Card, Skeleton } from "./ui/primitives";
 import { Button } from "./ui/button";
@@ -8,6 +9,7 @@ import { WhyPanel } from "./WhyPanel";
 import { cn, inr } from "@/lib/utils";
 import { ProductImage } from "./ProductImage";
 import { useStore } from "@/lib/store";
+import { useT } from "@/lib/i18n";
 
 export function ProductCard({
   scored,
@@ -22,9 +24,12 @@ export function ProductCard({
 }) {
   const { product, score, breakdown, reasons } = scored;
   const aiReason = "aiReason" in scored ? scored.aiReason : undefined;
-  const { isSaved, toggleWishlist, compare, toggleCompare } = useStore();
+  const { isSaved, toggleWishlist, compare, toggleCompare, cart, addToCart } = useStore();
+  const { t, tag: tagLabel, cat, data } = useT();
+  const navigate = useNavigate();
   const saved = isSaved(product.id);
   const inCompare = compare.includes(product.id);
+  const inCart = cart.some((line) => line.productId === product.id);
   const topReason = aiReason || reasons[0];
 
   return (
@@ -44,7 +49,7 @@ export function ProductCard({
             type="button"
             onClick={() => void toggleWishlist(product)}
             aria-pressed={saved}
-            aria-label={saved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+            aria-label={t(saved ? "card.removeWishlist" : "card.saveWishlist", { name: data(product.name) })}
             className={cn(
               "grid h-8 w-8 place-items-center rounded-full border backdrop-blur-md transition",
               saved
@@ -58,7 +63,7 @@ export function ProductCard({
             type="button"
             onClick={() => toggleCompare(product.id)}
             aria-pressed={inCompare}
-            aria-label={inCompare ? `Remove ${product.name} from comparison` : `Add ${product.name} to comparison`}
+            aria-label={t(inCompare ? "card.removeCompare" : "card.addCompare", { name: data(product.name) })}
             className={cn(
               "grid h-8 w-8 place-items-center rounded-full border backdrop-blur-md transition",
               inCompare
@@ -83,7 +88,7 @@ export function ProductCard({
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-display text-[15px] font-semibold leading-snug">
             <button type="button" onClick={() => onOpen(product.id)} className="text-left hover:text-primary">
-              {product.name}
+              {data(product.name)}
             </button>
           </h3>
           <p className="shrink-0 font-display text-sm font-semibold text-primary">{inr(product.price)}</p>
@@ -92,24 +97,30 @@ export function ProductCard({
         <div className="flex flex-wrap gap-1">
           {product.tags.slice(0, 3).map((tag) => (
             <Badge key={tag} tone={tag === "budget" || tag === "student" ? "success" : tag === "premium" ? "secondary" : "default"}>
-              {tag}
+              {tagLabel(tag)}
             </Badge>
           ))}
-          <Badge tone="primary">{product.category}</Badge>
+          <Badge tone="primary">{cat(product.category)}</Badge>
         </div>
 
         {topReason ? <p className="line-clamp-2 text-[12.5px] leading-relaxed text-muted-foreground">{topReason}</p> : null}
 
         {showWhy ? <WhyPanel reasons={reasons} breakdown={breakdown} /> : null}
 
-        <div className="mt-auto flex gap-2 pt-1">
-          <Button size="sm" variant="outline" className="flex-1" onClick={() => onOpen(product.id)}>
-            View details
+        <div className="mt-auto flex flex-col gap-2 pt-1">
+          <Button size="sm" onClick={() => (inCart ? navigate("/cart") : addToCart(product))}>
+            <ShoppingBag className="h-3.5 w-3.5" aria-hidden />
+            {t(inCart ? "cart.viewCart" : "cart.add")}
           </Button>
-          <Button size="sm" variant={inCompare ? "secondary" : "subtle"} onClick={() => toggleCompare(product.id)} aria-label="Toggle compare">
-            <GitCompareArrows className="h-3.5 w-3.5" aria-hidden />
-            {inCompare ? "Added" : "Compare"}
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" className="flex-1" onClick={() => onOpen(product.id)}>
+              {t("card.viewDetails")}
+            </Button>
+            <Button size="sm" variant={inCompare ? "secondary" : "subtle"} onClick={() => toggleCompare(product.id)} aria-label={t("card.toggleCompare")}>
+              <GitCompareArrows className="h-3.5 w-3.5" aria-hidden />
+              {t(inCompare ? "card.added" : "card.compare")}
+            </Button>
+          </div>
         </div>
       </div>
     </motion.article>
